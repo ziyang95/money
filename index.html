@@ -59,20 +59,19 @@ dialog{border:0;padding:0;background:var(--card);color:var(--text);border-radius
 .keypad button.eq{background:var(--accent);border-color:var(--accent);color:#fff;grid-column:span 2;font-size:17px}
 
 
-.pie-layout{display:grid;grid-template-columns:minmax(112px,42%) minmax(0,1fr);gap:14px;align-items:center;min-width:0}
-.pie-chart{width:100%;max-width:170px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;margin:auto;position:relative;background:var(--soft);flex-shrink:0}
+.pie-layout{display:flex;flex-direction:column;gap:16px;align-items:stretch}
+.pie-chart{width:100%;max-width:320px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;margin:auto;position:relative;background:var(--soft);flex-shrink:0}
 .pie-chart:before{content:"";position:absolute;inset:24%;border-radius:50%;background:var(--card)}
 .pie-center{position:relative;z-index:1;text-align:center;max-width:80%;overflow-wrap:anywhere}
-.pie-center small{display:block;font-size:10px;color:var(--muted);margin-bottom:4px}
-.pie-center strong{display:block;font-size:clamp(11px,3.2vw,15px);line-height:1.2}
-.pie-legend{display:grid;gap:10px;min-width:0}
-.pie-legend-row{display:grid;grid-template-columns:10px minmax(0,1fr);gap:7px;align-items:start;font-size:12px;min-width:0}
+.pie-center small{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}
+.pie-center strong{display:block;font-size:clamp(13px,4.5vw,18px);line-height:1.25}
+.pie-legend{display:grid;gap:11px;min-width:0}
+.pie-legend-row{display:grid;grid-template-columns:10px minmax(0,1fr);gap:9px;align-items:start;font-size:13px;min-width:0}
 .pie-dot{width:9px;height:9px;border-radius:3px;margin-top:3px}
 .pie-legend-main{min-width:0;display:flex;justify-content:space-between;gap:6px;align-items:baseline}
-.pie-legend-name{min-width:0;overflow-wrap:anywhere}
-.pie-legend-value{font-weight:750;white-space:nowrap;font-size:11px}
+.pie-legend-name{min-width:0;overflow-wrap:anywhere;font-weight:600}
+.pie-legend-value{font-weight:750;white-space:nowrap;font-size:12px}
 .pie-legend-percent{display:block;color:var(--muted);font-size:11px;margin-top:2px}
-@media(max-width:360px){.sheet{padding-left:12px;padding-right:12px}.categorygrid{gap:5px}.category{padding-left:1px;padding-right:1px;font-size:11px}.pie-layout{grid-template-columns:minmax(96px,38%) minmax(0,1fr);gap:10px}.pie-legend{gap:8px}}
 
 .account-summary{border-radius:22px;padding:19px;background:linear-gradient(135deg,#168b75,#36b89a);color:#fff;margin-bottom:14px;box-shadow:var(--shadow)}.account-summary .eyebrow{color:#ffffffd0}.account-summary .total-row{display:flex;align-items:center;gap:10px;margin:7px 0 3px}.account-summary .transfer-action{flex:0 0 44px;width:44px;height:44px;display:grid;place-items:center;background:#ffffff24;border:1px solid #ffffff55;color:#fff;border-radius:13px;padding:0;font-size:23px;font-weight:750}.account-total{font-size:30px;font-weight:800;margin:0;overflow-wrap:anywhere;min-width:0;flex:1}.account-grid{display:grid;gap:10px}.account-card{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:19px;padding:14px}.account-icon{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;background:var(--soft);font-size:22px;flex-shrink:0}.account-main{min-width:0;flex:1}.account-name{font-size:14px;font-weight:750}.account-meta{font-size:11px;color:var(--muted);margin-top:4px;max-width:100%;overflow-wrap:anywhere;line-height:1.4}.bill-link-btn{border:1px solid var(--line);background:var(--soft);color:var(--accent);border-radius:12px;width:36px;height:36px;display:grid;place-items:center;font-size:18px;flex-shrink:0;padding:0}.account-balance{font-size:15px;font-weight:800;text-align:right;overflow-wrap:anywhere}.account-actions{display:flex;gap:7px;margin-top:8px;justify-content:flex-end}.tinybtn{border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:9px;padding:6px 9px;font-size:11px}.account-add{margin-top:12px}.account-note{font-size:12px;line-height:1.65;color:var(--muted);margin-top:12px}.field select{appearance:auto}
 .app.app-fixed>header{padding:10px 2px 10px}.app.app-fixed .monthbar{margin:0 0 8px}.app.app-fixed .hero{padding:16px;border-radius:23px}.app.app-fixed .hero .balance{font-size:clamp(26px,7vw,32px);margin:5px 0 12px}.app.app-fixed .hero .metrics{gap:9px}.app.app-fixed .hero .metric{padding:10px}.app.app-fixed .hero .metric span{margin-bottom:5px}.app.app-fixed .quick{margin:11px 0 13px;gap:9px}.app.app-fixed .quick button{padding:11px}.app.app-fixed .quick .bubble{width:33px;height:33px;border-radius:11px;font-size:18px}.app.app-fixed .sectionhead{margin:4px 2px 9px}.app.app-fixed .account-summary{padding:15px;margin-bottom:12px}.app.app-fixed .account-summary .account-total{font-size:26px}
@@ -265,10 +264,10 @@ function renderStats(){
 
  // ---- Level 2: 账单明细 ----
  if(statsDrill>=2){
-  title.textContent=statsDrillSubcat+" · 账单明细";
+  title.textContent=statsDrillSubcat;
   const crumbHtml=statsDrillGroup
-   ? `<span style="cursor:pointer;color:var(--accent)" onclick="window.__statsBack?.()">← ${statsDrillGroup} 二级分类</span>`
-   : `<span style="cursor:pointer;color:var(--accent)" onclick="window.__statsBack?.()">← 返回二级分类</span>`;
+   ? `<span style="cursor:pointer;color:var(--accent)" onclick="window.__statsBack?.()">← ${statsDrillGroup}</span>`
+   : `<span style="cursor:pointer;color:var(--accent)" onclick="window.__statsBack?.()">← 二级分类</span>`;
   setCrumb(crumbHtml);
   const filtered=list.filter(e=>e.category===statsDrillSubcat);
   if(!filtered.length){host.innerHTML='<div class="empty"><div class="emoji">🧾</div>该分类本月没有账单</div>';return;}
@@ -301,14 +300,14 @@ function renderStats(){
  // rows: 要展示的聚合条目 [[名称, 金额], ...]
  let rows, level;
  if(statsDrill===0){
-  title.textContent=isExpense?"支出大类占比":"收入大类占比";
+  title.textContent=isExpense?"支出占比":"收入占比";
   resetCrumb();
   const totals={};
   list.forEach(e=>{const g=groupMap[e.category]||"其他";totals[g]=(totals[g]||0)+Number(e.amount);});
   rows=Object.entries(totals).sort((a,b)=>b[1]-a[1]);level=0;
  } else {
-  title.textContent=statsDrillGroup+" · 二级分类";
-  setCrumb(`<span style="cursor:pointer;color:var(--accent)" onclick="window.__statsBack?.()">← 返回大类汇总</span>`);
+  title.textContent=statsDrillGroup;
+  setCrumb(`<span style="cursor:pointer;color:var(--accent)" onclick="window.__statsBack?.()">← 全部${isExpense?"支出":"收入"}</span>`);
   const totals={};
   list.forEach(e=>{const g=groupMap[e.category]||"其他";if(g===statsDrillGroup)totals[e.category]=(totals[e.category]||0)+Number(e.amount);});
   rows=Object.entries(totals).sort((a,b)=>b[1]-a[1]);level=1;
@@ -327,7 +326,7 @@ function renderStats(){
  const pie=document.createElement("div");pie.className="pie-chart";pie.setAttribute("role","img");
  pie.style.background=`conic-gradient(${stops.join(",")})`;
  const center=document.createElement("div");center.className="pie-center";
- const small=document.createElement("small");small.textContent=level===0?"大类合计":"二级合计";
+ const small=document.createElement("small");small.textContent=level===0?"本月合计":"本组合计";
  const strong=document.createElement("strong");strong.textContent=fmtMoney(levelTotal);
  center.append(small,strong);pie.append(center);
  const legend=document.createElement("div");legend.className="pie-legend";
