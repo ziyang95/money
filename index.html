@@ -93,7 +93,7 @@ dialog{border:0;padding:0;background:var(--card);color:var(--text);border-radius
 <section class="view" id="view-stats">
 <div class="monthbar"><button id="statsPrev">‹</button><div class="monthlabel" id="statsMonthLabel"></div><button id="statsNext">›</button></div>
 <div class="panel"><div class="seg"><button id="statsExpense" class="selected">支出分析</button><button id="statsIncome">收入分析</button></div><div class="subtle">本月合计</div><div id="statsTotal" class="balance" style="font-size:30px;margin:8px 0 4px">¥0.00</div><div class="subtle">按分类统计</div></div>
-<div class="panel"><h3>分类占比</h3><div id="categoryStats"></div></div>
+<div class="panel"><h3 id="statsTitle">分类占比</h3><div id="statsBreadcrumb" style="display:none;margin-bottom:12px;font-size:12px;color:var(--muted)"></div><div id="categoryStats"></div></div>
 </section>
 <section class="view" id="view-accounts">
 <div class="sectionhead"><h2>我的账户</h2><span class="subtle" id="accountCount">4 个账户</span></div>
@@ -164,6 +164,12 @@ const incomeCats=[["工资","💼"],["奖金","🎁"],["兼职","🧑‍💻"],[
 const expenseGroupOrder=["衣","食","住","行","用","其他"];
 const catGroupOf={服饰:"衣",餐饮:"食",买菜:"食",早餐:"食",午餐:"食",晚餐:"食",饮品:"食",社交:"食",住房:"住",水电:"住",通讯:"住",交通:"行",打车:"行",地铁:"行",旅行:"行",汽车:"行",购物:"用",日用:"用",数码:"用",娱乐:"用",医疗:"用",教育:"用",宠物:"用",运动:"用",保险:"用",育儿:"用",捐赠:"用",美容:"用",礼物:"用",其他:"其他"};
 const expenseSubcats=group=>expenseCats.filter(([name])=>(catGroupOf[name]||"其他")===group);
+// Income categories are also grouped so drill-down is symmetric.
+const incomeGroupOrder=["工资类","投资类","日常","其他"];
+const incomeGroupOf={工资:"工资类",奖金:"工资类",兼职:"工资类",分红:"工资类",理财:"投资类",利息:"投资类",红包:"日常",退款:"日常",报销:"日常",转账收入:"日常",租金:"日常",其他:"其他"};
+const incomeSubcats=group=>incomeCats.filter(([name])=>(incomeGroupOf[name]||"其他")===group);
+// Stats drill-down state: 0=大类, 1=二级分类, 2=账单明细
+let statsDrill=0, statsDrillGroup=null, statsDrillSubcat=null;
 const STORAGE_KEY="jizhang.web.transactions.v1";
 const ACCOUNT_KEY="jizhang.web.accounts.v1";
 const TRANSFER_KEY="jizhang.web.transfers.v1";
@@ -241,20 +247,109 @@ function render(){
 }
 function prettyDate(s){const d=new Date(s+"T12:00:00"),today=dateKey(new Date()),yesterday=dateKey(new Date(Date.now()-86400000));if(s===today)return "今天";if(s===yesterday)return "昨天";return `${d.getMonth()+1}月${d.getDate()}日 · ${["周日","周一","周二","周三","周四","周五","周六"][d.getDay()]}`}
 function allCats(){return [...expenseCats,...incomeCats]}
+// Breadcrumb back handler
+window.__statsBack=function(){
+ if(statsDrill===2){statsDrill=1;statsDrillSubcat=null;}
+ else if(statsDrill===1){statsDrill=0;statsDrillGroup=null;}
+ renderStats();
+};
+function resetStatsDrill(){statsDrill=0;statsDrillGroup=null;statsDrillSubcat=null;}
 function renderStats(){
  const list=entries.filter(e=>e.date.slice(0,7)===monthKey(month)&&e.kind===statsKind);
  const total=list.reduce((s,e)=>s+Number(e.amount),0);$("statsTotal").textContent=fmtMoney(total);
  $("statsExpense").classList.toggle("selected",statsKind==="expense");$("statsIncome").classList.toggle("selected",statsKind==="income");
- const grouped={};list.forEach(e=>grouped[e.category]=(grouped[e.category]||0)+Number(e.amount));
- const rows=Object.entries(grouped).sort((a,b)=>b[1]-a[1]);const host=$("categoryStats");host.innerHTML="";
- if(!rows.length){host.innerHTML='<div class="empty"><div class="emoji">🥧</div>这个月还没有分类数据</div>';return}
+ const title=$("statsTitle");const crumb=$("statsBreadcrumb");const host=$("categoryStats");host.innerHTML="";
+ const showEmpty=msg=>{host.innerHTML=`<div class="empty"><div class="emoji">🥧</div>${msg||"这个月还没有分类数据"}</div>`};
+ const resetCrumb=()=>{crumb.style.display="none";crumb.innerHTML="";};
+ const setCrumb=html=>{crumb.style.display="block";crumb.innerHTML=html;};
+
+ // ---- Level 2: 账单明细 ----
+ if(statsDrill>=2){
+  title.textContent=statsDrillSubcat+" · 账单明细";
+  const crumbHtml=statsDrillGroup
+   ? `<span style="cursor:pointer;color:var(--accent)" onclick="window.__statsBack?.()">← ${statsDrillGroup} 二级分类</span>`
+   : `<span style="cursor:pointer;color:var(--accent)" onclick="window.__statsBack?.()">← 返回二级分类</span>`;
+  setCrumb(crumbHtml);
+  const filtered=list.filter(e=>e.category===statsDrillSubcat);
+  if(!filtered.length){host.innerHTML='<div class="empty"><div class="emoji">🧾</div>该分类本月没有账单</div>';return;}
+  filtered.sort((a,b)=>b.date.localeCompare(a.date)||Number(b.created||0)-Number(a.created||0));
+  const groups={};for(const e of filtered){if(!groups[e.date])groups[e.date]=[];groups[e.date].push(e);}
+  for(const d of Object.keys(groups).sort().reverse()){
+   const h=document.createElement("div");h.className="dayhead";h.textContent=prettyDate(d);host.appendChild(h);
+   for(const e of groups[d]){
+    const row=document.createElement("div");row.className="item";
+    const icon=(allCats().find(c=>c[0]===e.category)||["","◈"])[1];
+    const left=document.createElement("div");left.className="caticon";left.textContent=icon;
+    const main=document.createElement("div");main.className="itemmain";
+    const t=document.createElement("div");t.className="itemtitle";t.textContent=e.category;
+    const note=document.createElement("div");note.className="itemnote";
+    const acct=accountById(e.accountId);
+    note.textContent=[acct?.name||"未指定账户",e.note||(e.kind==="income"?"收入":"支出"),e.date].filter(Boolean).join(" · ");
+    main.append(t,note);
+    const amount=document.createElement("div");amount.className="amount "+(e.kind==="income"?"income":"expense");
+    amount.textContent=(e.kind==="income"?"+":"−")+fmtMoney(e.amount);
+    row.append(left,main,amount);host.append(row);
+   }
+  }
+  return;
+ }
+
+ // ---- Level 0 / 1: 饼图 + 图例列表（大类或二级分类） ----
+ const isExpense=statsKind==="expense";
+ const groupMap=isExpense?catGroupOf:incomeGroupOf;
+
+ // rows: 要展示的聚合条目 [[名称, 金额], ...]
+ let rows, level;
+ if(statsDrill===0){
+  title.textContent=isExpense?"支出大类占比":"收入大类占比";
+  resetCrumb();
+  const totals={};
+  list.forEach(e=>{const g=groupMap[e.category]||"其他";totals[g]=(totals[g]||0)+Number(e.amount);});
+  rows=Object.entries(totals).sort((a,b)=>b[1]-a[1]);level=0;
+ } else {
+  title.textContent=statsDrillGroup+" · 二级分类";
+  setCrumb(`<span style="cursor:pointer;color:var(--accent)" onclick="window.__statsBack?.()">← 返回大类汇总</span>`);
+  const totals={};
+  list.forEach(e=>{const g=groupMap[e.category]||"其他";if(g===statsDrillGroup)totals[e.category]=(totals[e.category]||0)+Number(e.amount);});
+  rows=Object.entries(totals).sort((a,b)=>b[1]-a[1]);level=1;
+ }
+
+ if(!rows.length){showEmpty();return;}
+
+ // 画饼图 + 图例
  const colors=["#6c63e8","#f28b62","#36a98b","#e6b84c","#5799e8","#d76ba5","#8c9b45","#9a77d4","#48a8b5","#e16d62","#7c8798"];
- let cursor=0;const stops=[];rows.forEach(([name,value],i)=>{const pct=Math.max(0,Number(value)/total*100);const end=cursor+pct;stops.push(`${colors[i%colors.length]} ${cursor}% ${end}%`);cursor=end});
+ let cursor=0;const stops=[];const levelTotal=rows.reduce((s,[,v])=>s+v,0);
+ rows.forEach(([name,value],i)=>{
+  const pct=Math.max(0,Number(value)/levelTotal*100);
+  const end=cursor+pct;stops.push(`${colors[i%colors.length]} ${cursor}% ${end}%`);cursor=end;
+ });
  const layout=document.createElement("div");layout.className="pie-layout";
- const pie=document.createElement("div");pie.className="pie-chart";pie.setAttribute("role","img");pie.setAttribute("aria-label",`${statsKind==="expense"?"支出":"收入"}分类饼图`);pie.style.background=`conic-gradient(${stops.join(",")})`;
- const center=document.createElement("div");center.className="pie-center";const small=document.createElement("small");small.textContent="分类合计";const strong=document.createElement("strong");strong.textContent=fmtMoney(total);center.append(small,strong);pie.append(center);
+ const pie=document.createElement("div");pie.className="pie-chart";pie.setAttribute("role","img");
+ pie.style.background=`conic-gradient(${stops.join(",")})`;
+ const center=document.createElement("div");center.className="pie-center";
+ const small=document.createElement("small");small.textContent=level===0?"大类合计":"二级合计";
+ const strong=document.createElement("strong");strong.textContent=fmtMoney(levelTotal);
+ center.append(small,strong);pie.append(center);
  const legend=document.createElement("div");legend.className="pie-legend";
- rows.forEach(([name,value],i)=>{const pct=total>0?value/total*100:0;const row=document.createElement("div");row.className="pie-legend-row";const dot=document.createElement("span");dot.className="pie-dot";dot.style.background=colors[i%colors.length];const content=document.createElement("div");content.style.minWidth="0";const main=document.createElement("div");main.className="pie-legend-main";const n=document.createElement("span");n.className="pie-legend-name";n.textContent=name;const v=document.createElement("strong");v.className="pie-legend-value";v.textContent=`${pct.toFixed(pct<10?1:0)}%`;main.append(n,v);const sub=document.createElement("span");sub.className="pie-legend-percent";sub.textContent=fmtMoney(value);content.append(main,sub);row.append(dot,content);legend.append(row)});
+ rows.forEach(([name,value],i)=>{
+  const pct=levelTotal>0?value/levelTotal*100:0;
+  const row=document.createElement("div");row.className="pie-legend-row";row.style.cursor="pointer";
+  const dot=document.createElement("span");dot.className="pie-dot";dot.style.background=colors[i%colors.length];
+  const content=document.createElement("div");content.style.minWidth="0";
+  const main=document.createElement("div");main.className="pie-legend-main";
+  const n=document.createElement("span");n.className="pie-legend-name";n.textContent=name;
+  const v=document.createElement("strong");v.className="pie-legend-value";v.textContent=`${pct.toFixed(pct<10?1:0)}%`;
+  main.append(n,v);
+  const sub=document.createElement("span");sub.className="pie-legend-percent";sub.textContent=fmtMoney(value);
+  content.append(main,sub);
+  row.append(dot,content);
+  row.addEventListener("click",()=>{
+   if(level===0){statsDrill=1;statsDrillGroup=name;statsDrillSubcat=null;}
+   else{statsDrill=2;statsDrillSubcat=name;}
+   renderStats();
+  });
+  legend.append(row);
+ });
  layout.append(pie,legend);host.append(layout);
 }
 function openAdd(kind="expense"){
@@ -276,7 +371,7 @@ window.openAdd = openAdd;
 function openEditEntry(id){const e=entries.find(x=>x.id===id);if(!e)return;editingEntryId=id;entryKind=e.kind;chosenCategory=e.category;if(e.kind==="expense")chosenGroup=catGroupOf[e.category]||"其他";chosenAccount=accountById(e.accountId)?e.accountId:(accounts[0]?.id||"");$("amountInput").textContent=String(e.amount);$("noteInput").value=e.note||"";$("dateInput").value=e.date;setKind(entryKind);renderCategories();renderAccountSelect();updateAmountPreview();$("addDialog").querySelector("h2").textContent="修改账单";$("entryForm").querySelector("button[type=submit]").textContent="保存修改";openSheet("addDialog");}
 function setKind(kind){entryKind=kind;$("typeExpense").classList.toggle("selected",kind==="expense");$("typeIncome").classList.toggle("selected",kind==="income")}
 function renderCategories(){const grid=$("categoryGrid"),groups=$("categoryGroups");grid.innerHTML="";groups.innerHTML="";if(entryKind==="income"){groups.hidden=true;incomeCats.forEach(([name,icon])=>{const b=document.createElement("button");b.type="button";b.className="category"+(name===chosenCategory?" selected":"");const i=document.createElement("span");i.textContent=icon;b.append(i,document.createTextNode(name));b.addEventListener("click",()=>{chosenCategory=name;renderCategories()});grid.append(b)});return}groups.hidden=false;expenseGroupOrder.forEach(g=>{const b=document.createElement("button");b.type="button";b.className="catgroup"+(g===chosenGroup?" selected":"");b.textContent=g;b.setAttribute("aria-label","大类："+g);b.addEventListener("click",()=>{if(chosenGroup===g)return;chosenGroup=g;const subs=expenseSubcats(g);if(!subs.some(([n])=>n===chosenCategory))chosenCategory=(subs[0]||["其他","◈"])[0];renderCategories()});groups.append(b)});const subs=expenseSubcats(chosenGroup);const list=subs.some(([n])=>n===chosenCategory)?subs:[...subs,[chosenCategory,"◈"]];list.forEach(([name,icon])=>{const b=document.createElement("button");b.type="button";b.className="category"+(name===chosenCategory?" selected":"");const i=document.createElement("span");i.textContent=icon;b.append(i,document.createTextNode(name));b.addEventListener("click",()=>{chosenCategory=name;renderCategories()});grid.append(b)})}
-function changeMonth(delta){month=new Date(month.getFullYear(),month.getMonth()+delta,1);render()}
+function changeMonth(delta){resetStatsDrill();month=new Date(month.getFullYear(),month.getMonth()+delta,1);render()}
 $("accountDetailBack").addEventListener("click",closeAccountDetail);
 document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".view").forEach(x=>x.classList.toggle("active",x.id==="view-"+b.dataset.tab));document.querySelector(".tabs").style.display="";document.querySelector(".app").classList.toggle("app-fixed",b.dataset.tab==="home"||b.dataset.tab==="accounts");if(b.dataset.tab==="accounts")renderAccounts();}));
 $("addAccountBtn").onclick=addAccount;$("transferBtn").onclick=makeTransfer;
@@ -317,7 +412,7 @@ $("addDialog").addEventListener("click",e=>{if(e.target===$("addDialog")){const 
  });
 })();
 $("entryForm").addEventListener("submit",e=>{e.preventDefault();const amount=evalAmount($("amountInput").textContent);if(!Number.isFinite(amount)||amount<=0){toast("请输入大于 0 的金额，或有效的加减乘除算式");return}const date=$("dateInput").value;if(!date){toast("请选择日期");return}const wasEditing=Boolean(editingEntryId);const data={amount:Math.round(amount*100)/100,kind:entryKind,accountId:$("accountSelect").value,category:chosenCategory,note:$("noteInput").value.trim(),date};if(wasEditing){const target=entries.find(x=>x.id===editingEntryId);if(target)Object.assign(target,data)}else{entries.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random(),...data,created:Date.now()})}editingEntryId=null;persist();const d=$("addDialog");if(typeof d.close==="function")d.close();else{d.removeAttribute("open");d.style.display="";d.style.position="";d.style.inset="";d.style.zIndex=""}render();if($("view-account-detail").classList.contains("active"))renderAccountDetail();toast(wasEditing?"账单已修改":"已保存到本机")});
-$("statsExpense").onclick=()=>{statsKind="expense";renderStats()};$("statsIncome").onclick=()=>{statsKind="income";renderStats()};
+$("statsExpense").onclick=()=>{resetStatsDrill();statsKind="expense";renderStats()};$("statsIncome").onclick=()=>{resetStatsDrill();statsKind="income";renderStats()};
 function download(name,content,type){const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $("exportBtn").onclick=()=>{const rows=[["日期","保存时间","类型","分类","账户","金额(CNY)","备注"],...entries.slice().sort((a,b)=>Number(b.created||0)-Number(a.created||0)).map(e=>[e.date,new Date(Number(e.created)||Date.now()).toLocaleString("zh-CN",{hour12:false}),e.kind==="income"?"收入":"支出",e.category,accountById(e.accountId)?.name||"未指定账户",Number(e.amount).toFixed(2),e.note])];const csv="\ufeff"+rows.map(r=>r.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\r\n");download("记账账单.csv",csv,"text/csv;charset=utf-8");toast("已生成 CSV 文件")};
 $("backupBtn").onclick=()=>{download("记账备份-"+dateKey(new Date())+".json",JSON.stringify({version:3,exportedAt:new Date().toISOString(),entries,accounts,transfers},null,2),"application/json");toast("备份已生成")};
